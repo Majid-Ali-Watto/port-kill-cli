@@ -39,6 +39,6 @@ Only the latest published version is supported; fixes ship as a new patch releas
 - Windows always uses `taskkill /T /F` (the holder and everything under it, forced); there is no graceful step there, and `--children` is already implied. `--tree` is not available on Windows.
 - Ranges are not capped: `pk 1-65535` frees everything you own that listens. Nothing outside your own user is touched without `sudo`/Administrator.
 - Only TCP listeners are found; UDP sockets are not.
-- Releases use a stored `NPM_TOKEN` secret, so anyone who can change the workflow on `main` or read repository secrets could publish. Keep the token granular (this package only) with a short expiry, and rotate it if in doubt.
+- Releases use npm trusted publishing (OIDC): no npm token is stored anywhere, and only `publish.yml` in this repository can publish. Anyone who can push a release tag or change that workflow on `main` could still trigger a release.
 - Branch protection does not apply to repository admins, so the owner's account is the trust anchor. Use a strong password and 2FA on it.
 - On Unix, commands are found through your `PATH`; keep it free of untrusted directories.

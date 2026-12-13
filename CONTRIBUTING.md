@@ -20,7 +20,7 @@ Settings: *Settings → Branches* in the [repository](https://github.com/majidev
 
 Publishing is automated by [.github/workflows/publish.yml](.github/workflows/publish.yml). Pushing a `vX.Y.Z` tag runs the tests on Linux, macOS and Windows, checks the tag is on `main` and matches `package.json`, and publishes to npm.
 
-One-time setup: the workflow publishes with an npm access token stored as the `NPM_TOKEN` repository secret (*Settings → Secrets and variables → Actions*). Create a [granular access token](https://docs.npmjs.com/creating-and-viewing-access-tokens) limited to this package with read and write permission, and set a short expiry. Provenance is still signed through GitHub's OIDC token (`id-token: write`).
+One-time setup: the workflow publishes with [npm trusted publishing](https://docs.npmjs.com/trusted-publishers) (OIDC), so there is no token, no `NPM_TOKEN` secret and no local `npm login`. On npmjs.com open the package's *Settings → Trusted publishing → GitHub Actions* and enter repository `majidev-org/port-kill-cli`, workflow `publish.yml`, and no environment. Provenance is signed automatically.
 
 ```bash
 npm version patch          # bumps package.json and creates the vX.Y.Z tag
@@ -29,17 +29,11 @@ git push --follow-tags     # triggers the publish workflow
 
 ### The rename to `cross-port-kill` (2.0.0)
 
-The package was published as `@majidev-org/port-kill-cli` up to 1.2.0. npm cannot rename a package, so `cross-port-kill` is a new package that continues at 2.0.0. A token limited to the old package cannot create a new one, so the first release needs a token that can:
+The package was published as `@majidev-org/port-kill-cli` up to 1.2.0. npm cannot rename a package, so `cross-port-kill` is a new package that continues at 2.0.0. Deprecate the old one so its users are told where to go:
 
-1. On npmjs.com (*Access Tokens → Generate New Token → Granular Access Token*), create a token with **read and write** on **all packages** and a **1-day expiry**. Store it as the `NPM_TOKEN` repository secret.
-2. Push the 2.0.0 commit to `main`, wait for CI to pass, then push the tag: `git tag v2.0.0 && git push origin v2.0.0`. The workflow publishes `cross-port-kill` with provenance.
-3. Replace `NPM_TOKEN` with a token limited to `cross-port-kill` (read and write), and delete the 1-day token and the old package's token.
-4. Deprecate the old package so its users are told where to go:
-   ```bash
-   npm deprecate @majidev-org/port-kill-cli "Renamed to cross-port-kill: npm i -g cross-port-kill (or npx cross-port-kill)"
-   ```
-
-From 2.0.1 on, releases go through the workflow as above.
+```bash
+npm deprecate @majidev-org/port-kill-cli "Renamed to cross-port-kill: npm i -g cross-port-kill (or npx cross-port-kill)"
+```
 
 ## Development
 

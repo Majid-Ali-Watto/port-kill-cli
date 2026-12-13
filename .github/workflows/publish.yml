@@ -1,7 +1,11 @@
+# Publishes the package to npm when a version tag is pushed, e.g.:
+#   npm version patch && git push --follow-tags
+# Uses npm trusted publishing (OpenID Connect): no npm token or local `npm login` is needed, and
+# npm adds provenance automatically. Nothing else can publish this package from CI.
+# One-time setup on npmjs.com: package settings -> Trusted publishing -> GitHub Actions,
+# repository majidev-org/port-kill-cli, workflow publish.yml (leave environment empty).
 name: Publish to npm
 
-# Runs when a version tag is pushed, e.g.:
-#   npm version patch && git push --follow-tags
 on:
   push:
     tags:
@@ -31,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write # sign npm provenance
+      id-token: write # trusted publishing and provenance
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -39,7 +43,7 @@ jobs:
           fetch-depth: 0 # full history to verify the tag is on main
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24 # npm 11.5.1+ is needed for trusted publishing
           registry-url: https://registry.npmjs.org
 
       - name: Check tag is on main
@@ -56,7 +60,5 @@ jobs:
             exit 1
           fi
 
-      # Authenticates with the NPM_TOKEN repository secret; provenance is signed with the OIDC token.
+      # Authenticates through OIDC (trusted publisher); no token or secret is used.
       - run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
