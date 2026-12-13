@@ -20,7 +20,7 @@ Settings: *Settings → Branches* in the [repository](https://github.com/majidev
 
 Publishing is automated by [.github/workflows/publish.yml](.github/workflows/publish.yml). Pushing a `vX.Y.Z` tag runs the tests on Linux, macOS and Windows, checks the tag is on `main` and matches `package.json`, and publishes to npm.
 
-One-time setup: the workflow publishes with [npm trusted publishing](https://docs.npmjs.com/trusted-publishers) (OIDC), so there is no token, no `NPM_TOKEN` secret and no local `npm login`. On npmjs.com open the package's *Settings → Trusted publishing → GitHub Actions* and enter repository `majidev-org/port-kill-cli`, workflow `publish.yml`, and no environment. Provenance is signed automatically.
+One-time setup: the workflow publishes with [npm trusted publishing](https://docs.npmjs.com/trusted-publishers) (OIDC), so there is no token, no `NPM_TOKEN` secret and no local `npm login`. On npmjs.com open the package's *Settings → Trusted publishing → GitHub Actions* and enter repository `majidev-org/port-kill-cli`, workflow `publish.yml`, and environment `npm`. Provenance is signed automatically. Then create the `npm` environment in the repository (*Settings → Environments*) and add yourself as a required reviewer: every release waits for your approval after the tests pass, so a stray tag cannot publish by itself. After npm accepts the package, the workflow creates the GitHub Release with generated notes. A prerelease version such as `2.1.0-beta.1` is published under the `next` dist-tag and never becomes `latest`.
 
 ```bash
 npm version patch          # bumps package.json and creates the vX.Y.Z tag

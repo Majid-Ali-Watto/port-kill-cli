@@ -2,8 +2,11 @@
 #   npm version patch && git push --follow-tags
 # Uses npm trusted publishing (OpenID Connect): no npm token or local `npm login` is needed, and
 # npm adds provenance automatically. Nothing else can publish this package from CI.
-# One-time setup on npmjs.com: package settings -> Trusted publishing -> GitHub Actions,
-# repository majidev-org/port-kill-cli, workflow publish.yml (leave environment empty).
+# One-time setup:
+#   npmjs.com: package settings -> Trusted publishing -> GitHub Actions, repository
+#     majidev-org/port-kill-cli, workflow publish.yml, environment npm.
+#   GitHub: Settings -> Environments -> npm -> add yourself as a required reviewer, so every
+#     release waits for a manual approval after the tests pass.
 name: Publish to npm
 
 on:
@@ -11,8 +14,12 @@ on:
     tags:
       - 'v*.*.*'
 
-permissions:
-  contents: read
+permissions: {}
+
+# Never run two releases at once, and never cancel one that is already publishing.
+concurrency:
+  group: publish
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -20,6 +27,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,6 +43,8 @@ jobs:
   publish:
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm # approval gate + part of the trusted publisher identity
     permissions:
       contents: read
       id-token: write # trusted publishing and provenance
@@ -60,5 +72,40 @@ jobs:
             exit 1
           fi
 
-      # Authenticates through OIDC (trusted publisher); no token or secret is used.
-      - run: npm publish --provenance --access public
+      - name: Check the version is not already published
+        run: |
+          NAME=$(node -p "require('./package.json').name")
+          VERSION=$(node -p "require('./package.json').version")
+          if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
+            echo "::error::$NAME@$VERSION is already on npm; bump the version."
+            exit 1
+          fi
+
+      # Lists exactly what will be published, so a stray file shows up in the log.
+      - run: npm pack --dry-run
+
+      # A prerelease version (1.2.3-beta.1) goes to the "next" tag so it never becomes "latest".
+      - name: Publish
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          case "$VERSION" in
+            *-*) TAG=next ;;
+            *) TAG=latest ;;
+          esac
+          npm publish --provenance --access public --tag "$TAG"
+
+  # Creates the GitHub Release (with generated notes) only after npm accepted the package.
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          case "$TAG" in *-*) PRE=--prerelease ;; *) PRE= ;; esac
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "$TAG" $PRE
