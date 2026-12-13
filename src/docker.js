@@ -1,6 +1,10 @@
-import { exec, execAsync } from './exec.js';
+import { execAsync } from './exec.js';
 
 const docker = (args) => execAsync('docker', args, { timeout: 3000 });
+
+// `docker stop` waits up to 10 s for the container to exit before it kills it, so stopping needs far
+// more room than listing. It is still bounded: a wedged daemon must not freeze pk forever.
+const STOP_TIMEOUT_MS = 30_000;
 
 /**
  * Only a daemon on this machine publishes this machine's ports. A remote context (DOCKER_HOST or
@@ -60,9 +64,17 @@ export function parseDockerPs(out) {
 /** Host-side helper processes that forward traffic into containers. Killing them breaks Docker. */
 export const isDockerProxy = (name = '') => /docker|vpnkit|wslrelay/i.test(name);
 
-/** @returns {string} how the container was stopped */
-export function stopContainer(id, force) {
+/**
+ * Asynchronous so several containers stop at the same time and a slow one does not block the rest.
+ * @returns {Promise<string>} how the container was stopped
+ */
+export async function stopContainer(id, force) {
   const verb = force ? 'kill' : 'stop';
-  exec('docker', [verb, id], { stdio: ['ignore', 'ignore', 'pipe'] });
+  try {
+    await execAsync('docker', [verb, id], { timeout: STOP_TIMEOUT_MS });
+  } catch (err) {
+    if (err.killed) throw new Error(`docker ${verb} did not finish within ${STOP_TIMEOUT_MS / 1000} s (is the Docker daemon responding?)`);
+    throw err;
+  }
   return `docker ${verb}`;
 }
