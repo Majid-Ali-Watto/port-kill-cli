@@ -20,7 +20,7 @@ The software is provided **"as is"**, without warranty of any kind, as set out i
 
 ## 4. Support and changes
 
-Support is best-effort through the [issue tracker](https://github.com/majidev-org/port-kill-cli/issues). Features, behavior and these terms may change in new releases; the latest version of this file in the repository applies. Only the latest release receives security fixes.
+Support is best-effort through the [issue tracker](https://github.com/Majid-Ali-Watto/port-kill-cli/issues). Features, behavior and these terms may change in new releases; the latest version of this file in the repository applies. Only the latest release receives security fixes.
 
 ## 5. Third-party names
 

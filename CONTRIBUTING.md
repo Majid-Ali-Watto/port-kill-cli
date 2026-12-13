@@ -12,15 +12,15 @@ Maintainer notes for [cross-port-kill](README.md) (`pk` / `kp`): repository prot
 
 CI ([ci.yml](.github/workflows/ci.yml)) is skipped when a push or pull request only changes Markdown files (`**.md`). Any other file in the change, including `package.json`, `assets/` or a workflow, still runs it. Publishing is unaffected: it runs on version tags, not on file paths. Because the three test checks are required, a pull request that only edits Markdown never receives them and stays blocked for anyone who cannot bypass the rules (admins can, as above). If that ever matters, remove `paths-ignore` from the workflow.
 
-Release tags (`v*`) are protected by a [tag ruleset](https://github.com/majidev-org/port-kill-cli/rules): only repository admins can create them, and nobody can move or delete one. Because a tag push triggers the npm publish, this keeps write-access collaborators from releasing.
+Release tags (`v*`) are protected by a [tag ruleset](https://github.com/Majid-Ali-Watto/port-kill-cli/rules): only repository admins can create them, and nobody can move or delete one. Because a tag push triggers the npm publish, this keeps write-access collaborators from releasing.
 
-Settings: *Settings → Branches* in the [repository](https://github.com/majidev-org/port-kill-cli/settings/branches). See GitHub's [branch protection docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+Settings: *Settings → Branches* in the [repository](https://github.com/Majid-Ali-Watto/port-kill-cli/settings/branches). See GitHub's [branch protection docs](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
 
 ## Releasing
 
 Publishing is automated by [.github/workflows/publish.yml](.github/workflows/publish.yml). Pushing a `vX.Y.Z` tag runs the tests on Linux, macOS and Windows, checks the tag is on `main` and matches `package.json`, and publishes to npm.
 
-One-time setup: the workflow publishes with [npm trusted publishing](https://docs.npmjs.com/trusted-publishers) (OIDC), so there is no token, no `NPM_TOKEN` secret and no local `npm login`. On npmjs.com open the package's *Settings → Trusted publishing → GitHub Actions* and enter repository `majidev-org/port-kill-cli`, workflow `publish.yml`, and environment `npm`. Provenance is signed automatically. Then create the `npm` environment in the repository (*Settings → Environments*) and add yourself as a required reviewer: every release waits for your approval after the tests pass, so a stray tag cannot publish by itself. After npm accepts the package, the workflow creates the GitHub Release with generated notes. A prerelease version such as `2.1.0-beta.1` is published under the `next` dist-tag and never becomes `latest`.
+One-time setup: the workflow publishes with [npm trusted publishing](https://docs.npmjs.com/trusted-publishers) (OIDC), so there is no token, no `NPM_TOKEN` secret and no local `npm login`. On npmjs.com open the package's *Settings → Trusted publishing → GitHub Actions* and enter repository `Majid-Ali-Watto/port-kill-cli`, workflow `publish.yml`, and environment `npm`. Provenance is signed automatically. Then create the `npm` environment in the repository (*Settings → Environments*) and add yourself as a required reviewer: every release waits for your approval after the tests pass, so a stray tag cannot publish by itself. After npm accepts the package, the workflow creates the GitHub Release with generated notes. A prerelease version such as `2.1.0-beta.1` is published under the `next` dist-tag and never becomes `latest`.
 
 ```bash
 npm version patch          # bumps package.json and creates the vX.Y.Z tag
@@ -41,7 +41,7 @@ npm deprecate @majidev-org/port-kill-cli "Renamed to cross-port-kill: npm i -g c
 npm test                   # unit tests for the parsers (node:test, no dependencies)
 ```
 
-See [TESTING.md](TESTING.md) for linking the CLI locally and manual test scenarios. Bugs and ideas are welcome in the [issue tracker](https://github.com/majidev-org/port-kill-cli/issues).
+See [TESTING.md](TESTING.md) for linking the CLI locally and manual test scenarios. Bugs and ideas are welcome in the [issue tracker](https://github.com/Majid-Ali-Watto/port-kill-cli/issues).
 
 ## Branding
 

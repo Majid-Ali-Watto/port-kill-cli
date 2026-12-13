@@ -4,11 +4,11 @@
   "description": "A fast, zero-dependency, cross-platform CLI to find and kill processes occupying ports on Linux, macOS, and Windows (pk 3000)",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/majidev-org/port-kill-cli.git"
+    "url": "git+https://github.com/Majid-Ali-Watto/port-kill-cli.git"
   },
-  "homepage": "https://github.com/majidev-org/port-kill-cli#readme",
+  "homepage": "https://github.com/Majid-Ali-Watto/port-kill-cli#readme",
   "bugs": {
-    "url": "https://github.com/majidev-org/port-kill-cli/issues"
+    "url": "https://github.com/Majid-Ali-Watto/port-kill-cli/issues"
   },
   "type": "module",
   "bin": {

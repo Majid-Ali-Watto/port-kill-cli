@@ -5,7 +5,7 @@ See also: [Terms of Use](TERMS.md) · [Privacy Policy](PRIVACY.md) · [License](
 ## Reporting a vulnerability
 
 Please do **not** open a public issue for security problems. Use GitHub's private
-[**Report a vulnerability**](https://github.com/majidev-org/port-kill-cli/security/advisories/new) form
+[**Report a vulnerability**](https://github.com/Majid-Ali-Watto/port-kill-cli/security/advisories/new) form
 (Security tab of the repository). If that is unavailable, reach the author through
 [majidev.netlify.app](https://majidev.netlify.app) and ask for a private channel.
 
@@ -27,7 +27,7 @@ Only the latest published version is supported; fixes ship as a new patch releas
 | Breaking Docker networking | Ports published by containers are freed with `docker stop` / `docker kill`, never by killing Docker's proxy process. |
 | Unprivileged use | `pk` never elevates. Another user's process needs `sudo` or Administrator, and the error message says so. |
 | Unreviewed or rewritten history | `main` is a [protected branch](CONTRIBUTING.md#branch-protection): pull requests with passing CI on three operating systems, no force pushes, no deletion, linear history. |
-| Unauthorized releases | `v*` tags are covered by a [tag ruleset](https://github.com/majidev-org/port-kill-cli/rules): only repository admins can create them, and none can be moved or deleted. Publishing also requires the tag to be on `main`. |
+| Unauthorized releases | `v*` tags are covered by a [tag ruleset](https://github.com/Majid-Ali-Watto/port-kill-cli/rules): only repository admins can create them, and none can be moved or deleted. Publishing also requires the tag to be on `main`. |
 | Supply chain | Zero runtime dependencies. Releases are published from tags on `main` by [GitHub Actions](.github/workflows/publish.yml) with pinned action SHAs, read-only default permissions, a package-scoped npm token kept only as a GitHub Actions secret, and [provenance](https://docs.npmjs.com/generating-provenance-statements). |
 
 ## Known limitations

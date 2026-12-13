@@ -5,7 +5,7 @@
 # cross-port-kill (`pk` / `cpk` / `kill-port`)
 
 [![npm version](https://img.shields.io/npm/v/cross-port-kill)](https://www.npmjs.com/package/cross-port-kill)
-[![Publish](https://github.com/majidev-org/port-kill-cli/actions/workflows/publish.yml/badge.svg)](https://github.com/majidev-org/port-kill-cli/actions/workflows/publish.yml)
+[![Publish](https://github.com/Majid-Ali-Watto/port-kill-cli/actions/workflows/publish.yml/badge.svg)](https://github.com/Majid-Ali-Watto/port-kill-cli/actions/workflows/publish.yml)
 [![node](https://img.shields.io/node/v/cross-port-kill)](https://nodejs.org)
 [![license: MIT](https://img.shields.io/npm/l/cross-port-kill)](LICENSE)
 
@@ -22,7 +22,7 @@ Free a port without breaking Docker or killing the wrong process. `pk 3000` work
   <img src="assets/demo.svg" alt="A terminal runs pk. A checklist of four ports appears; port 3000 (node) and port 8080 (a Docker container running nginx) are ticked and Enter is pressed. pk reports port 3000 freed by killing node via SIGTERM (graceful) and port 8080 freed by stopping the Docker container via docker stop, then 'Freed 2 of 2 ports'. Next, pk --info lists the two ports still in use, 5173 and 8000." width="860">
 </p>
 
-**[Usage guide](USAGE.md)**: every command with an animation · [npm package](https://www.npmjs.com/package/cross-port-kill) · [Source](https://github.com/majidev-org/port-kill-cli) · [Report an issue](https://github.com/majidev-org/port-kill-cli/issues) · [Security policy](SECURITY.md) · [Privacy](PRIVACY.md) · [Terms](TERMS.md)
+**[Usage guide](USAGE.md)**: every command with an animation · [npm package](https://www.npmjs.com/package/cross-port-kill) · [Source](https://github.com/Majid-Ali-Watto/port-kill-cli) · [Report an issue](https://github.com/Majid-Ali-Watto/port-kill-cli/issues) · [Security policy](SECURITY.md) · [Privacy](PRIVACY.md) · [Terms](TERMS.md)
 
 ## Quick Start
 
@@ -370,7 +370,7 @@ npm outdated -g cross-port-kill                 # shows current vs latest (no ou
 npm install -g cross-port-kill@latest           # update
 ```
 
-With `npx`, add `@latest` (`npx cross-port-kill@latest 3000`) to be sure you are not running a cached older copy. To hear about releases, use **Watch → Custom → Releases** on the [GitHub repository](https://github.com/majidev-org/port-kill-cli).
+With `npx`, add `@latest` (`npx cross-port-kill@latest 3000`) to be sure you are not running a cached older copy. To hear about releases, use **Watch → Custom → Releases** on the [GitHub repository](https://github.com/Majid-Ali-Watto/port-kill-cli).
 
 ## Uninstall
 
@@ -382,7 +382,7 @@ This removes all ten commands (`pk`, `kp`, `cpk`, `ckp`, `port-kill`, `kill-port
 
 ## Contributing
 
-The full [usage guide](USAGE.md) covers every command. Bug reports and ideas are welcome in the [issue tracker](https://github.com/majidev-org/port-kill-cli/issues). To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md) and [TESTING.md](TESTING.md).
+The full [usage guide](USAGE.md) covers every command. Bug reports and ideas are welcome in the [issue tracker](https://github.com/Majid-Ali-Watto/port-kill-cli/issues). To work on the code, see [CONTRIBUTING.md](CONTRIBUTING.md) and [TESTING.md](TESTING.md).
 
 ## License, Terms & Privacy
 

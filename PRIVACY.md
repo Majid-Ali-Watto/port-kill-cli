@@ -23,8 +23,8 @@ If you open an issue or security report, whatever you write there is handled by 
 
 ## Changes
 
-Any change to this policy is made in this file and recorded in the repository's [git history](https://github.com/majidev-org/port-kill-cli/commits/main/PRIVACY.md).
+Any change to this policy is made in this file and recorded in the repository's [git history](https://github.com/Majid-Ali-Watto/port-kill-cli/commits/main/PRIVACY.md).
 
 ## Contact
 
-Questions: [open an issue](https://github.com/majidev-org/port-kill-cli/issues) or see [majidev.netlify.app](https://majidev.netlify.app). For vulnerabilities, follow [SECURITY.md](SECURITY.md).
+Questions: [open an issue](https://github.com/Majid-Ali-Watto/port-kill-cli/issues) or see [majidev.netlify.app](https://majidev.netlify.app). For vulnerabilities, follow [SECURITY.md](SECURITY.md).

@@ -4,7 +4,7 @@
 # npm adds provenance automatically. Nothing else can publish this package from CI.
 # One-time setup:
 #   npmjs.com: package settings -> Trusted publishing -> GitHub Actions, repository
-#     majidev-org/port-kill-cli, workflow publish.yml, environment npm.
+#     Majid-Ali-Watto/port-kill-cli, workflow publish.yml, environment npm.
 #   GitHub: Settings -> Environments -> npm -> add yourself as a required reviewer, so every
 #     release waits for a manual approval after the tests pass.
 name: Publish to npm
