@@ -29,11 +29,7 @@ git push --follow-tags     # triggers the publish workflow
 
 ### The rename to `cross-port-kill` (2.0.0)
 
-The package was published as `@majidev-org/port-kill-cli` up to 1.2.0. npm cannot rename a package, so `cross-port-kill` is a new package that continues at 2.0.0. Deprecate the old one so its users are told where to go:
-
-```bash
-npm deprecate @majidev-org/port-kill-cli "Renamed to cross-port-kill: npm i -g cross-port-kill (or npx cross-port-kill)"
-```
+The package was published as `@majidev-org/port-kill-cli` up to 1.2.0. npm cannot rename a package, so `cross-port-kill` is a new package that continues at 2.0.0. Every version of the old package is deprecated with a message pointing to `cross-port-kill` (`npm deprecate @majidev-org/port-kill-cli "Renamed to cross-port-kill: ..."`).
 
 ## Development
 
