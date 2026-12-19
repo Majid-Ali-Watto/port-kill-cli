@@ -1,13 +1,24 @@
 name: CI
 
 # Required status checks for the protected `main` branch (see CONTRIBUTING.md → Branch protection).
-# Changes that only touch Markdown files skip CI: no test reads them and they are not part of the code.
+# Changes that only touch docs (Markdown, docs/, LICENSE, .gitignore, .claude/) skip CI: no test reads them.
 on:
   pull_request:
-    paths-ignore: ['**.md']
+    paths-ignore:
+      - "docs/**"
+      - "LICENSE"
+      - ".gitignore"
+      - ".claude/**"
+      - '**.md'
   push:
-    branches: [main]
-    paths-ignore: ['**.md']
+    branches:
+      - main
+    paths-ignore:
+      - "docs/**"
+      - "LICENSE"
+      - ".gitignore"
+      - ".claude/**"
+      - '**.md'
 
 permissions:
   contents: read
