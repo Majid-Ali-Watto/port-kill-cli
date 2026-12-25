@@ -125,7 +125,7 @@ pk 8080 --force           # docker kill
 
 ### Processes that won't stop
 
-`pk` sends `SIGTERM` first so the server can shut down cleanly. If it's still holding the port after 300 ms, `pk` follows up with `SIGKILL`. `--force` skips straight to it.
+`pk` sends `SIGTERM` first so the server can shut down cleanly. If it's still holding the port after 3 seconds, `pk` follows up with `SIGKILL`. `--force` skips straight to it.
 
 <p align="center">
   <img src="assets/demo-force.svg" alt="A terminal frees ports held by processes that ignore SIGTERM. pk 9000 sends SIGTERM, waits, and escalates: 'Freed port 9000 — killed node via SIGTERM, then SIGKILL'. pk 9001 --force kills immediately: 'via SIGKILL (forced)'." width="800">
@@ -201,7 +201,7 @@ Running `pk` with no ports lists every port in use as a checkbox list, so you ti
 | `a` | Tick all, or untick all if everything is already ticked |
 | `c` | Tick or untick **Also stop what it started** (same as `--children`) |
 | `t` | Tick or untick **Also close the app that started it** (same as `--tree`) |
-| `Enter` | Free the ticked ports (nothing ticked = cancel) |
+| `Enter` | Free the ticked ports (with nothing ticked, a reminder to tick one) |
 | `q`, `Esc` or `Ctrl+C` | Cancel without killing anything |
 
 The two options under the list work like the ports: move onto one with `↑`/`↓` and press `Space`, or press its key from anywhere. Ticking the app also shows the children as included. Closing the app still lists the parents and asks `[y/N]` first, and the flags `--children` / `--tree` just start with the boxes ticked. The options are hidden on Windows, where children are always stopped and `--tree` is not supported.
@@ -328,6 +328,8 @@ Use `cross-port-kill` (not `pk`) in scripts: it is the name least likely to clas
 - The table fits your terminal: the command column shrinks (and is cut with `…`) to the available width, and colors follow `NO_COLOR` and are off when output is piped. Containers show their id, `container` and their image.
 - **`ACCESS`** is green for `localhost only` (bound to `127.0.0.1` / `::1`) and yellow for `all interfaces` (`0.0.0.0`, `::`, `*`), which means other machines on the network can reach the port. Any other bind address is printed as is.
 - UDP ports show as `:5353/udp` in the table and in results. TCP ports have no suffix.
+- A port held by another user's process is reported as in use, never as free (Linux and macOS). `sudo` shows who holds it.
+- After stopping a process, `pk` looks at the port again. If something else holds it, for example because a supervisor restarted the server, it says so instead of reporting the port as freed.
 - `--info` ends with the command that frees what it showed (`To free it: pk 3000`), using the command name you typed.
 - **`user` and `cmd`** come from `ps`, so they appear on Linux and macOS only. Windows shows the process name, PID and bind address. Commands longer than 100 characters are shortened.
 - Command lines can contain secrets such as tokens passed as arguments. `ps` shows them to any local user already, but keep it in mind before pasting `pk --info` output into a bug report.
@@ -335,9 +337,9 @@ Use `cross-port-kill` (not `pk`) in scripts: it is the name least likely to clas
 ## How It Works
 
 - **Finding ports:** Linux uses `ss` (falling back to `lsof`), macOS uses `lsof`, and Windows uses `netstat`, each in a single call. A TCP port counts when something listens on it; a UDP port when a socket is bound to it. Connected UDP client sockets (a DNS lookup, a QUIC connection) are ignored.
-- **Stopping processes:** on Linux/macOS, `SIGTERM` first and `SIGKILL` only if the process is still there after 300 ms. Before every signal `pk` re-checks that the PID still holds the port, so a recycled PID is never killed by mistake. Windows has no graceful signal for server processes, so `taskkill /T /F` (the holder and everything under it) is always used there.
+- **Stopping processes:** on Linux/macOS, `SIGTERM` first and `SIGKILL` only if the process is still there after 3 seconds; one that exits sooner is reported right away. Before every signal `pk` re-checks that the PID still holds the port, so a recycled PID is never killed by mistake. Windows has no graceful signal for server processes, so `taskkill /T /F` (the holder and everything under it) is always used there.
 - **Docker:** ports published by a running container are matched to that container (by port and protocol) and freed with `docker stop`, never by killing Docker's proxy. Remote Docker contexts (`DOCKER_HOST=tcp://…`, `ssh://…`) are ignored, so a container on another machine is never stopped because its port number matches.
-- **Speed:** ports are freed concurrently, so five servers take about half a second, not five times as long. Large ranges print one summary line for the free ports instead of one line each.
+- **Speed:** ports are freed concurrently, so twenty servers take about as long as one, and each result prints as soon as it is known. Large ranges print one summary line for the free ports instead of one line each.
 
 ## Requirements
 
@@ -351,7 +353,7 @@ Use `cross-port-kill` (not `pk`) in scripts: it is the name least likely to clas
 | | |
 | :--- | :--- |
 | Exit `0` | Success, including when a port was already free |
-| Exit `1` | Bad arguments, no tool available to list ports, or a process or container could not be stopped (for example permission denied) |
+| Exit `1` | Bad arguments, no tool available to list ports, a process or container could not be stopped (for example permission denied), or a port is still in use afterwards (another user's, or something restarted it) |
 | `NO_COLOR` | Set to any non-empty value to disable colored output |
 
 ## Security

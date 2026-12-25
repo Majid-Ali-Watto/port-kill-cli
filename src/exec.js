@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import process from 'node:process';
 import { promisify } from 'node:util';
@@ -11,9 +11,32 @@ const cwd = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\W
 // The 1 MiB default overflows on hosts with many sockets (netstat -ano lists every connection).
 const maxBuffer = 64 * 1024 * 1024;
 
-export const exec = (cmd, args, options) => execFileSync(cmd, args, { maxBuffer, ...options, cwd });
-
 const execFileAsync = promisify(execFile);
 
-/** Like `exec` but does not block, so a slow tool (docker) can run while another is being read. Resolves to stdout. */
+/** Run a tool without a shell and without blocking, so slow ones overlap. Resolves to stdout. */
 export const execAsync = async (cmd, args, options) => (await execFileAsync(cmd, args, { maxBuffer, ...options, cwd })).stdout;
+
+/**
+ * Let concurrent callers share one run of a slow tool. The returned function takes the oldest start
+ * time (ms) the caller accepts; callers that need newer data than the run in progress share one follow-up.
+ */
+export function shareLatest(fn) {
+  let current;
+  let next;
+  const start = () => {
+    const run = { at: Date.now(), busy: true, promise: fn() };
+    const done = () => { run.busy = false; };
+    run.promise.then(done, done);
+    current = run;
+    return run.promise;
+  };
+  return (since) => {
+    if (current?.at >= since) return current.promise;
+    if (!current?.busy) return start();
+    next ??= current.promise.catch(() => {}).then(() => {
+      next = undefined;
+      return start();
+    });
+    return next;
+  };
+}

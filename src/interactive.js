@@ -43,6 +43,8 @@ export function parseSelection(input, count) {
 }
 
 const SHOW_CURSOR = '\x1b[?25h\x1b[?7h'; // show cursor, re-enable line wrap
+const SYNC_START = '\x1b[?2026h';
+const SYNC_END = '\x1b[?2026l';
 const HIDE_CURSOR = '\x1b[?25l\x1b[?7l'; // hide cursor, disable wrap so every row stays one line
 
 const canUseCheckboxes = () =>
@@ -58,6 +60,8 @@ const PICKER_KEYS = [
   ['q', 'quit'],
 ];
 const PICKER_CHROME = 6; // title, header, two rules, detail line and key hints around the rows
+const COMPACT_CHROME = 3; // title, detail line and key hints: all that fits in a short terminal panel
+const MIN_ROWS = 3;
 
 // Ticked under the port list, so nobody has to remember --children / --tree. Windows has neither:
 // taskkill /T always stops children there and --tree is not supported.
@@ -70,7 +74,8 @@ const pickerOptions = () => (process.platform === 'win32' ? [] : OPTIONS);
 /**
  * Checkbox picker: ↑/↓ (or k/j) move, Space toggles, a toggles all ports, c / t toggle the "also stop
  * children / parent" options (also reachable with the cursor), Enter confirms, q / Esc / Ctrl+C cancels.
- * Redraws in place and scrolls when the list is taller than the terminal.
+ * Redraws only the lines that changed, in one write, and scrolls when the list is taller than the terminal.
+ * A terminal too short for the full layout gets just the ports; c / t still work there.
  * @returns {Promise<{ targets: object[], children: boolean, tree: boolean }>}
  */
 function pickCheckboxes(targets, initial) {
@@ -79,13 +84,20 @@ function pickCheckboxes(targets, initial) {
   const checked = new Set();
   const options = pickerOptions();
   const on = { children: initial.children, tree: initial.tree };
-  const rowCount = targets.length + options.length; // port rows, then option rows
   let cursor = 0;
   let top = 0;
-  let drawn = 0;
+  let drawn = []; // the lines on screen
+  let notice = ''; // replaces the detail line until the next key
+
+  const isCompact = () => (stdout.rows || 24) - 1 - PICKER_CHROME - options.length < MIN_ROWS;
+  const rowCount = () => targets.length + (isCompact() ? 0 : options.length); // port rows, then option rows
 
   const render = () => {
-    const height = Math.max(3, Math.min(targets.length, (stdout.rows || 24) - PICKER_CHROME - options.length - 3));
+    const compact = isCompact();
+    cursor = Math.min(cursor, rowCount() - 1);
+    const room = (stdout.rows || 24) - (compact ? COMPACT_CHROME + 1 : PICKER_CHROME + options.length + 3);
+    const height = Math.min(targets.length, Math.max(compact ? 1 : MIN_ROWS, room));
+    top = Math.min(top, targets.length - height); // a taller terminal shows more rows
     if (cursor < targets.length) {
       if (cursor < top) top = cursor;
       if (cursor >= top + height) top = cursor - height + 1;
@@ -114,30 +126,40 @@ function pickCheckboxes(targets, initial) {
       return `  ${on[opt.key] || included ? c.green(box) : c.dim(box)} ${text}  ${c.dim(opt.flag)}`;
     });
     const detail = cursor < targets.length ? extra(targets[cursor]) : options[cursor - targets.length].hint;
+    const flagsOn = compact ? options.filter((opt) => on[opt.key]).map((opt) => c.green(`${opt.flag} `)).join('') : '';
+    const detailLine = `  ${flagsOn}${notice ? c.yellow(notice) : c.dim(detail)}`; // full owner and command of the highlighted port, or what the option does
 
     const above = top;
     const below = targets.length - top - height;
     const more = [above && `↑ ${above} more`, below && `↓ ${below} more`].filter(Boolean).join(' · ');
 
-    const lines = [
+    const lines = compact ? [title, ...rows, detailLine, `  ${keyHints(PICKER_KEYS)}`] : [
       title,
       `      ${headerRow(widths)}`,
       `  ${rule(length)}`,
       ...rows,
       `  ${labelledRule(more, length)}`,
       ...optionRows,
-      c.dim(`  ${detail}`), // full owner and command of the highlighted port, or what the option does
+      detailLine,
       `  ${keyHints(PICKER_KEYS)}`,
     ];
 
-    if (drawn) stdout.write(`\x1b[${drawn}F\x1b[J`); // back to the first row, clear everything below
-    stdout.write(`${lines.join('\n')}\n`);
-    drawn = lines.length;
+    // Never clear first: an empty frame in between is what flickers. SYNC makes terminals that know it show the frame at once.
+    const body = lines.map((line, i) => (line === drawn[i] ? '\n' : `${line}\x1b[K\n`)).join('');
+    stdout.write(`${SYNC_START}${drawn.length ? `\x1b[${drawn.length}F` : ''}${body}${SYNC_END}`);
+    drawn = lines;
+  };
+
+  const onResize = () => {
+    drawn = []; // the terminal may have rewrapped the old lines: start over on a clean screen
+    stdout.write('\x1b[2J\x1b[H');
+    render();
   };
 
   return new Promise((resolve) => {
     const finish = (result) => {
       stdin.off('keypress', onKey);
+      stdout.off('resize', onResize);
       stdin.setRawMode(false);
       stdin.pause();
       stdout.write(SHOW_CURSOR);
@@ -150,11 +172,16 @@ function pickCheckboxes(targets, initial) {
     };
 
     const onKey = (_, key = {}) => {
+      notice = '';
       if (key.name === 'q' || key.name === 'escape' || (key.ctrl && key.name === 'c')) return finish([]);
+      if (key.name === 'return' && checked.size === 0) {
+        notice = 'Nothing is ticked yet: press space to tick a port, or q to quit.';
+        return render();
+      }
       if (key.name === 'return') return finish([...checked].sort((a, b) => a - b).map((i) => targets[i]));
       const hot = key.ctrl ? undefined : options.find((o) => o.hotkey === key.name);
-      if (key.name === 'up' || key.name === 'k') cursor = (cursor - 1 + rowCount) % rowCount;
-      else if (key.name === 'down' || key.name === 'j') cursor = (cursor + 1) % rowCount;
+      if (key.name === 'up' || key.name === 'k') cursor = (cursor - 1 + rowCount()) % rowCount();
+      else if (key.name === 'down' || key.name === 'j') cursor = (cursor + 1) % rowCount();
       else if (key.name === 'space' && cursor >= targets.length) toggleOption(options[cursor - targets.length].key);
       else if (key.name === 'space') checked.has(cursor) ? checked.delete(cursor) : checked.add(cursor);
       else if (hot) toggleOption(hot.key);
@@ -170,6 +197,7 @@ function pickCheckboxes(targets, initial) {
     stdin.setRawMode(true);
     stdin.resume();
     stdin.on('keypress', onKey);
+    stdout.on('resize', onResize);
     stdout.write(HIDE_CURSOR);
     render();
   });
@@ -219,7 +247,7 @@ export async function pickTargets(targets, { children, tree }) {
  * Nothing to ask when no target has a parent that would be stopped.
  */
 export async function confirmParents(targets) {
-  const table = readProcessTable();
+  const table = await readProcessTable();
   const all = targets
     .filter((t) => t.kind === 'process')
     .map((t) => ({ t, plan: planKill(table, t.pid, 'parent', process.pid) }));

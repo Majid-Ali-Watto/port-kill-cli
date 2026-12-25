@@ -1,8 +1,9 @@
 import { c } from './colors.js';
 import { isDockerProxy, listContainerPorts, stopContainer } from './docker.js';
+import { shareLatest } from './exec.js';
 import { killPid } from './kill.js';
 import { portLabel } from './args.js';
-import { addProcessDetails, listListeners, reach } from './listeners.js';
+import { addProcessDetails, listSockets, listUnownedMac, reach } from './listeners.js';
 
 /**
  * A target is something occupying a port that pk can free: a host process or a Docker container.
@@ -19,15 +20,16 @@ const slot = (t) => `${t.port}/${t.protocol}`;
  * Ports published by a container map to the container, not to Docker's proxy process.
  * @param {{ port: number, protocol: string }[]} [ports]
  * @param {string[]} [protocols] what to list when no ports are given
- * @returns {Promise<Target[]>}
+ * @returns {Promise<{ targets: Target[], unowned: { port: number, protocol: string }[] }>}
+ *   `unowned` are ports in use by a process we may not see (another user's), so not free either
  */
 export async function findTargets(ports = [], protocols = ['tcp']) {
   const wanted = ports.length ? new Set(ports.map(slot)) : null;
   const scope = wanted ? [...new Set(ports.map((p) => p.protocol))] : protocols;
 
-  const pendingContainers = listContainerPorts(); // docker runs in the background while the sync port listing below blocks
-  const listeners = listListeners(scope);
-  const containers = (await pendingContainers).filter((t) => scope.includes(t.protocol));
+  const [containerPorts, listed, macPorts] = await Promise.all([listContainerPorts(), listSockets(scope), listUnownedMac()]);
+  const listeners = listed.filter((l) => l.pid);
+  const containers = containerPorts.filter((t) => scope.includes(t.protocol));
   const dockerPorts = new Set(containers.map(slot));
   const processes = listeners.filter((l) => !(dockerPorts.has(slot(l)) && isDockerProxy(l.name)));
 
@@ -37,7 +39,13 @@ export async function findTargets(ports = [], protocols = ['tcp']) {
   ]
     .filter((t) => !wanted || wanted.has(slot(t)))
     .sort((a, b) => a.port - b.port || a.protocol.localeCompare(b.protocol));
-  return addProcessDetails(found);
+
+  const known = new Set(found.map(slot));
+  const unowned = new Map();
+  for (const l of [...listed, ...macPorts]) {
+    if (!l.pid && scope.includes(l.protocol) && !known.has(slot(l)) && (!wanted || wanted.has(slot(l)))) unowned.set(slot(l), l);
+  }
+  return { targets: await addProcessDetails(found), unowned: [...unowned.values()].sort((a, b) => a.port - b.port) };
 }
 
 /** Identity of the thing to stop; one container or process can hold several ports. */
@@ -80,18 +88,26 @@ export function extra(t) {
   return parts.join(' · ');
 }
 
-// Freeing several targets at once re-checks them at the same moments (before SIGTERM, before SIGKILL).
-// One scan shared for 100 ms serves all of them instead of one full scan each; it never outlives the
-// 300 ms graceful wait, so the escalation check always sees fresh data.
-let scan = { at: 0, listeners: [] };
-function recentListeners() {
-  if (Date.now() - scan.at > 100) scan = { listeners: listListeners(['tcp', 'udp']), at: Date.now() };
-  return scan.listeners;
-}
+// Targets freed at once check their ports at the same moments, so they share scans instead of running one each.
+const scanSince = shareLatest(() => listSockets(['tcp', 'udp']));
 
-const holdsPort = (t) => recentListeners().some((l) => l.pid === t.pid && l.port === t.port && l.protocol === t.protocol);
+const holdsPort = async (t) =>
+  (await scanSince(Date.now() - 100)).some((l) => l.pid === t.pid && l.port === t.port && l.protocol === t.protocol);
 
-/** @returns {Promise<string>} how the target was stopped, for reporting. Async so a sync throw becomes a rejection. */
+/** @returns {Promise<string>} how the target was stopped, for reporting. */
 export async function freeTarget(t, force, scope = 'holder') {
   return t.kind === 'container' ? stopContainer(t.id, force) : killPid(t.pid, force, () => holdsPort(t), scope);
+}
+
+/**
+ * After stopping one process: who still holds (or already took over) the ports it had, if anyone.
+ * Other targets of this run are left out, they report for themselves.
+ * @param {Target[]} held the ports of the stopped process
+ * @param {Target[]} targets everything being freed
+ */
+export async function remainingHolders(held, targets) {
+  const others = new Set(targets.filter((t) => t.kind === 'process' && t.pid !== held[0].pid).map((t) => t.pid));
+  const slots = new Set(held.map(slot));
+  for (const t of targets) if (t.kind === 'container') slots.delete(slot(t));
+  return (await scanSince(Date.now())).filter((l) => slots.has(slot(l)) && !others.has(l.pid));
 }

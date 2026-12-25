@@ -8,7 +8,7 @@ import { c } from '../src/colors.js';
 import { confirmParents, pickTargets, printTargets } from '../src/interactive.js';
 import { scopeOf } from '../src/tree.js';
 import { freeHint } from '../src/ui.js';
-import { describe, findTargets, freeTarget, printable, targetKey } from '../src/targets.js';
+import { describe, findTargets, freeTarget, printable, remainingHolders, targetKey } from '../src/targets.js';
 
 const { version } = createRequire(import.meta.url)('../package.json');
 
@@ -78,6 +78,16 @@ function errorMessage(err) {
   return printable(detail);
 }
 
+const SUDO_HINT = process.platform === 'win32' || process.getuid?.() === 0 ? '' : ' Try sudo.';
+
+/** Ports that are taken by a process pk may not see: neither free nor something it can stop. */
+function unownedNote(unowned) {
+  const labels = unowned.map((u) => portLabel(u.port, u.protocol));
+  const list = labels.length > 10 ? `${labels.slice(0, 10).join(', ')} and ${labels.length - 10} more` : labels.join(', ');
+  const [ports, are] = labels.length === 1 ? ['Port', 'is'] : ['Ports', 'are'];
+  return `${ports} ${list} ${are} in use by another user or the system.${SUDO_HINT}`;
+}
+
 /** Free the given targets, reporting each container/process once with all ports it held. */
 async function freeAll(targets, { force, children, tree, yes }) {
   if (tree && !yes && !(await confirmParents(targets))) return console.log(c.dim('• Cancelled, nothing was stopped.'));
@@ -85,35 +95,50 @@ async function freeAll(targets, { force, children, tree, yes }) {
   const groups = new Map();
   for (const t of targets) {
     const key = targetKey(t);
-    if (!groups.has(key)) groups.set(key, { target: t, ports: [] });
-    groups.get(key).ports.push(portLabel(t.port, t.protocol));
+    if (!groups.has(key)) groups.set(key, { target: t, held: [] });
+    groups.get(key).held.push(t);
   }
 
   const scope = scopeOf({ children, tree });
 
-  // Free everything concurrently (the graceful SIGTERM wait overlaps), but report in port order.
-  const entries = [...groups.values()];
-  // Stopping a container can take seconds; say what is happening (cleared before the results print).
+  // Free everything concurrently and report each one as it finishes, so a slow container hides nothing.
+  // The last line says how many are still being stopped; it is cleared before a result prints.
   const busy = process.stdout.isTTY && targets.length > 0;
-  if (busy) process.stdout.write(c.dim(`  Freeing ${targets.length === 1 ? 'port' : `${targets.length} ports`}…`));
-  const outcomes = await Promise.allSettled(entries.map(({ target }) => freeTarget(target, force, scope)));
-
-  if (busy) process.stdout.write('\r\x1b[2K');
+  let pending = targets.length;
+  const showBusy = () => busy && pending > 0 && process.stdout.write(c.dim(`  Freeing ${pending === 1 ? 'port' : `${pending} ports`}…`));
+  const clearBusy = () => busy && process.stdout.write('\r\x1b[2K');
+  showBusy();
 
   let freed = 0;
-  for (const [i, { target, ports }] of entries.entries()) {
-    const portList = c.bold(ports.join(', '));
+  await Promise.all([...groups.values()].map(async ({ target, held }) => {
+    const portList = c.bold(held.map((t) => portLabel(t.port, t.protocol)).join(', '));
+    let how;
+    let holders = [];
+    let error;
     try {
-      if (outcomes[i].status === 'rejected') throw outcomes[i].reason;
-      const how = outcomes[i].value;
-      freed += ports.length;
+      how = await freeTarget(target, force, scope);
+      if (target.kind === 'process') holders = await remainingHolders(held, targets);
+    } catch (err) {
+      error = err;
+    }
+    clearBusy();
+    pending -= held.length;
+    if (error) {
+      process.exitCode = 1;
+      console.error(`${c.red('✖')} Failed to free port ${portList} held by ${describe(target)}: ${errorMessage(error)}`);
+    } else if (holders.length > 0) {
+      process.exitCode = 1;
+      const taken = new Set(holders.map((h) => portLabel(h.port, h.protocol)));
+      freed += held.length - taken.size;
+      const who = [...new Set(holders.map((h) => (h.pid ? describe({ kind: 'process', ...h }) : 'another user or the system')))].join(', ');
+      console.error(`${c.yellow('!')} Stopped ${describe(target)}, but port ${c.bold([...taken].join(', '))} is still in use by ${who}.${holders.some((h) => h.pid) ? ' Something may be restarting it.' : ''}`);
+    } else {
+      freed += held.length;
       const verb = target.kind === 'container' ? 'stopped' : 'killed';
       console.log(`${c.green('✔')} Freed port ${portList} ${c.dim(`— ${verb}`)} ${describe(target)} ${c.dim(`via ${printable(how)}`)}`);
-    } catch (err) {
-      process.exitCode = 1;
-      console.error(`${c.red('✖')} Failed to free port ${portList} held by ${describe(target)}: ${errorMessage(err)}`);
     }
-  }
+    showBusy();
+  }));
 
   if (targets.length > 1) {
     const color = freed === targets.length ? c.green : c.yellow;
@@ -145,20 +170,26 @@ async function main() {
   // No ports: list everything (--info) or pick interactively; scripts without a TTY get help
   if (opts.ports.length === 0) {
     if (!opts.info && !process.stdin.isTTY) return printHelp();
-    const targets = await findTargets([], opts.protocols);
+    const { targets, unowned } = await findTargets([], opts.protocols);
     const which = opts.protocols.length === 1 ? `${opts.protocols[0].toUpperCase()} ` : '';
-    if (targets.length === 0) return console.log(c.dim(`• No ${which}ports in use.`));
+    if (unowned.length > 0) console.log(c.dim(`• ${unownedNote(unowned)}`));
+    if (targets.length === 0) return console.log(c.dim(`• No ${which}ports in use${unowned.length > 0 ? ' by your processes' : ''}.`));
     if (opts.info) {
       printTargets(targets);
       const labels = [...new Set(targets.map((t) => portLabel(t.port, t.protocol)))];
       return console.log(freeHint(labels, { command: commandName(), all: true, protocols: opts.protocols }));
     }
     const picked = await pickTargets(targets, opts);
+    if (picked.targets.length === 0) return console.log(c.dim('• Nothing selected, nothing was stopped.'));
     return freeAll(picked.targets, { ...opts, ...picked });
   }
 
-  const targets = await findTargets(opts.ports);
-  const busy = new Set(targets.map((t) => portLabel(t.port, t.protocol)));
+  const { targets, unowned } = await findTargets(opts.ports);
+  if (unowned.length > 0) {
+    if (!opts.info) process.exitCode = 1; // asked to free them, and could not
+    console.error(`${opts.info ? c.yellow('!') : c.red('✖')} ${unownedNote(unowned)}`);
+  }
+  const busy = new Set([...targets, ...unowned].map((t) => portLabel(t.port, t.protocol)));
   const free = opts.ports.map(({ port, protocol }) => portLabel(port, protocol)).filter((label) => !busy.has(label));
   if (free.length <= 10) {
     for (const label of free) console.log(c.dim(`• Port ${label} is already free.`));
