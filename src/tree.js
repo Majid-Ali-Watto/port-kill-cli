@@ -1,12 +1,17 @@
 import { basename } from 'node:path';
 import process from 'node:process';
-import { exec } from './exec.js';
+import { execAsync, shareLatest } from './exec.js';
+import { programName } from './listeners.js';
 
 // Programs `--tree` never stops as somebody's parent: ending one logs the user out or closes their terminal.
 const PROTECTED_PARENTS = new Set([
-  'init', 'systemd', 'launchd', 'login', 'sshd', 'tmux', 'screen',
-  'sh', 'bash', 'zsh', 'fish', 'dash', 'ksh', 'tcsh',
+  'init', 'systemd', 'launchd', 'login', 'sshd', 'sshd-session', 'tmux', 'tmux: server', 'screen', 'zellij',
+  'sh', 'bash', 'zsh', 'fish', 'dash', 'ksh', 'csh', 'tcsh', 'nu', 'pwsh',
+  'sudo', 'su', 'doas', 'dockerd', 'containerd', 'containerd-shim',
+  'gnome-shell', 'gnome-session-b', 'plasmashell', 'kwin_wayland', 'kwin_x11', 'Xorg', 'Xwayland', // Linux cuts names at 15 characters
+  'loginwindow', 'WindowServer', 'Finder', 'Dock',
 ]);
+const isProtected = (name) => PROTECTED_PARENTS.has(name.replace(/^-/, '')); // login shells are named "-zsh"
 
 /**
  * Parse `ps -A -o pid=,ppid=,comm=` into pid -> { ppid, name } (macOS prints comm as a full path).
@@ -22,15 +27,19 @@ export function parseProcessTable(out) {
 }
 
 /** Every process and its parent, in one `ps` call. Best effort: empty when ps is missing or fails. */
-export function readProcessTable() {
+export async function readProcessTable() {
   try {
-    return parseProcessTable(
-      exec('ps', ['-A', '-o', 'pid=,ppid=,comm='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }),
-    );
+    const table = parseProcessTable(await execAsync('ps', ['-A', '-o', 'pid=,ppid=,comm='], { timeout: 5000 }));
+    for (const [pid, entry] of table) entry.name = programName(pid, entry.name);
+    return table;
   } catch {
     return new Map();
   }
 }
+
+const tableSince = shareLatest(readProcessTable);
+/** One snapshot for all targets being freed at the same moment. */
+export const recentProcessTable = () => tableSince(Date.now() - 100);
 
 /** The widest thing the user asked to stop; the parent already includes everything under it. */
 export const scopeOf = ({ children, tree }) => (tree ? 'parent' : children ? 'children' : 'holder');
@@ -63,7 +72,7 @@ export function planKill(table, pid, scope, selfPid) {
     const ppid = table.get(pid)?.ppid;
     const name = table.get(ppid)?.name;
     if (name === undefined) note = 'parent not found';
-    else if (ppid <= 1 || PROTECTED_PARENTS.has(name)) note = `parent ${name} (PID ${ppid}) left running: protected`;
+    else if (ppid <= 1 || isProtected(name)) note = `parent ${name} (PID ${ppid}) left running: protected`;
     else if (mine.has(ppid)) note = `parent ${name} (PID ${ppid}) left running: pk is running inside it`;
     else {
       root = ppid;
@@ -72,7 +81,10 @@ export function planKill(table, pid, scope, selfPid) {
   }
 
   const children = new Map();
-  for (const [p, { ppid }] of table) children.set(ppid, [...(children.get(ppid) ?? []), p]);
+  for (const [p, { ppid }] of table) {
+    if (!children.has(ppid)) children.set(ppid, []);
+    children.get(ppid).push(p);
+  }
 
   const pids = [pid];
   const queue = [root];

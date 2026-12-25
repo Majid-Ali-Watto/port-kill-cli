@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { parseArgs } from '../src/args.js';
 import { isLocalEndpoint, parseDockerPs } from '../src/docker.js';
 import { parseSelection } from '../src/interactive.js';
-import { parseLsof, parseNetstat, parseSs, reach } from '../src/listeners.js';
+import { shareLatest } from '../src/exec.js';
+import { parseLsof, parseNetstat, parseNetstatMac, parseSs, reach } from '../src/listeners.js';
 import { killPid } from '../src/kill.js';
 import { cellsOf, printable } from '../src/targets.js';
 import { parseProcessTable, planKill, scopeOf } from '../src/tree.js';
@@ -148,7 +149,51 @@ test('parseSs', () => {
     'LISTEN 0      511    *:3000             *:*               users:(("node",pid=123,fd=20))',
     'LISTEN 0      4096   127.0.0.53%lo:53   0.0.0.0:*',
   ].join('\n');
-  assert.deepEqual(parseSs(out), [{ port: 3000, protocol: 'tcp', pid: 123, name: 'node', address: '*' }]);
+  assert.deepEqual(parseSs(out), [
+    { port: 3000, protocol: 'tcp', pid: 123, name: 'node', address: '*' },
+    { port: 53, protocol: 'tcp', pid: null, name: '', address: '127.0.0.53' }, // another user's: in use, owner unknown
+  ]);
+});
+
+test('parseSs: a process name cannot pass for another PID', () => {
+  const owners = (users) => parseSs(`LISTEN 0 128 127.0.0.1:3000 0.0.0.0:* users:(${users})`).map((l) => [l.pid, l.name]);
+  assert.deepEqual(owners('("a b",pid=5,fd=3),("node",pid=6,fd=3)'), [[5, 'a b'], [6, 'node']]);
+  // names of up to 15 characters, as ss prints them: unescaped
+  for (const name of ['("a",pid=1234', 'x",pid=1,fd=1)', 'x",pid=1,fd=1))', 'x",pid=1,fd=1),', '",pid=1,fd=1),(', '"', '),("']) {
+    assert.deepEqual(owners(`("${name}",pid=99,fd=3)`), [[99, name]], name);
+    assert.deepEqual(owners(`("sh",pid=98,fd=3),("${name}",pid=99,fd=3)`), [[98, 'sh'], [99, name]], name);
+  }
+  assert.deepEqual(owners('("sh",pid=98,fd=3),garbage'), [[null, '']], 'unreadable: names nobody');
+});
+
+test('parseNetstatMac: listening TCP and unconnected UDP, without an owner', () => {
+  const out = [
+    'Active Internet connections (including servers)',
+    'Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)',
+    'tcp4       0      0  127.0.0.1.631          *.*                    LISTEN',
+    'tcp6       0      0  ::1.631                *.*                    LISTEN',
+    'tcp4       0      0  10.0.0.2.51000         1.2.3.4.443            ESTABLISHED',
+    'udp4       0      0  *.5353                 *.*',
+    'udp4       0      0  10.0.0.2.52000         8.8.8.8.53',
+    'udp4       0      0  *.*                    *.*',
+    '',
+  ].join('\n');
+  assert.deepEqual(parseNetstatMac(out).map((l) => [l.port, l.protocol, l.pid, l.address]), [
+    [631, 'tcp', null, '127.0.0.1'], [631, 'tcp', null, '::1'], [5353, 'udp', null, '*'],
+  ]);
+});
+
+test('shareLatest: concurrent callers share a run, callers needing newer data share one follow-up', async () => {
+  let runs = 0;
+  const since = shareLatest(async () => {
+    const n = ++runs;
+    await new Promise((r) => setTimeout(r, 20));
+    return n;
+  });
+  const now = Date.now();
+  assert.deepEqual(await Promise.all([since(now), since(now), since(now + 5), since(now + 5)]), [1, 1, 2, 2]);
+  assert.equal(await since(now), 2, 'recent enough: reused');
+  assert.equal(await since(Date.now() + 1), 3);
 });
 
 test('parseSs: UDP alone, and the Netid column of -tulnp', () => {
@@ -276,6 +321,19 @@ const table = parseProcessTable(
 
 test('parseProcessTable: pid, ppid and basename of comm', () => {
   assert.deepEqual(parseProcessTable('  50   10 /bin/bash\n'), new Map([[50, { ppid: 10, name: 'bash' }]]));
+});
+
+test('killPid: a refused signal is a failure every time, never "stopped with another process"', { skip: process.platform === 'win32' && 'no signals on Windows' }, async (t) => {
+  t.mock.method(process, 'kill', () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); });
+  for (let i = 0; i < 2; i++) await assert.rejects(killPid(4_000_000, false, () => true), /EPERM/);
+});
+
+test('planKill: spares login shells, sudo and multiplexers as parent', () => {
+  for (const name of ['-zsh', '/bin/-bash', 'sudo', 'tmux: server', 'sshd-session']) {
+    const plan = planKill(parseProcessTable(`100 1 ${name}\n200 100 node`), 200, 'parent', 999);
+    assert.deepEqual(plan.pids, [200], name);
+    assert.match(plan.note, /left running: protected/);
+  }
 });
 
 test("planKill: 'children' is the holder and everything under it, nothing above", () => {

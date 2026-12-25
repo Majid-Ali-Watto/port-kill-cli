@@ -181,7 +181,7 @@ Run `pk` with no ports to tick the ones to free.
 | `a` | Tick all, or untick all |
 | `c` | Also stop what it started (`--children`) |
 | `t` | Also close the app that started it (`--tree`) |
-| `Enter` | Free the ticked ports (nothing ticked = cancel) |
+| `Enter` | Free the ticked ports (with nothing ticked, a reminder to tick one) |
 | `q`, `Esc`, `Ctrl+C` | Cancel |
 
 ```bash
@@ -212,7 +212,7 @@ Only a Docker daemon on this machine counts. Remote contexts (`DOCKER_HOST=tcp:/
 
 ## Processes that won't stop
 
-`pk` sends `SIGTERM` first so the server can shut down cleanly, and follows up with `SIGKILL` only if it still holds the port after 300 ms.
+`pk` sends `SIGTERM` first so the server can shut down cleanly, and follows up with `SIGKILL` only if it still holds the port after 3 seconds.
 
 <p align="center">
   <img src="assets/demo-force.svg" alt="A terminal frees ports held by processes that ignore SIGTERM. pk 9000 sends SIGTERM, waits, and escalates: 'Freed port 9000 — killed node via SIGTERM, then SIGKILL'. pk 9001 --force kills immediately: 'via SIGKILL (forced)'." width="800">
@@ -277,5 +277,5 @@ pk-udp 5353
 
 - Use `cross-port-kill` in scripts: it is the name least likely to clash on a teammate's machine. Add it with `npm install --save-dev cross-port-kill`, or use `npx cross-port-kill` without installing.
 - `--tree` asks before closing an app; in a script, pass `--yes` or it refuses.
-- Exit code `0` means success (including "already free"); `1` means bad arguments, no tool to list ports, or something could not be stopped.
+- Exit code `0` means success (including "already free"); `1` means bad arguments, no tool to list ports, something could not be stopped, or a port is still in use afterwards.
 - Set `NO_COLOR=1` to turn colors off. They are also off when output is piped.

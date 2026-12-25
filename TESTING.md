@@ -74,7 +74,7 @@ Each scenario starts a throwaway server with `node -e "require('http').createSer
    ```bash
    node -e "process.on('SIGTERM', () => {}); require('http').createServer().listen(5000)" &
    ```
-2. Run `pk 5000` (or `kp 5000`). It sends `SIGTERM`, waits 300 ms, confirms the PID still holds the port, then escalates to `SIGKILL`. *Expected:* `✔ Freed port 5000 … via SIGTERM, then SIGKILL` (a server that ignores `SIGTERM`; a normal one reports `SIGTERM (graceful)`)
+2. Run `pk 5000` (or `kp 5000`). It sends `SIGTERM`, waits up to 3 seconds, confirms the PID still holds the port, then escalates to `SIGKILL`. *Expected:* `✔ Freed port 5000 … via SIGTERM, then SIGKILL` (a server that ignores `SIGTERM`; a normal one reports `SIGTERM (graceful)`)
 3. Repeat step 1, then run `pk 5000 --force` (or `kp 5000 --force`) for an immediate `SIGKILL`.
 
 ### Test C2: `--children` and `--tree` (Linux/macOS)
@@ -137,7 +137,8 @@ Start a dummy server on `4001` (as in Test A), then:
 2. Run `pk` (or `kp`) with no arguments. A checkbox list of ports in use appears.
 3. Move to `:4001` with `↑`/`↓`, press `Space` to tick it (the counter reads `1/N selected`) and press Enter. *Expected:* `✔ Freed port 4001 — killed node (PID <number>)`, and no other port is touched.
 3b. *Options (Linux/macOS):* two boxes sit under the list, **Also stop what it started** and **Also close the app that started it**. Press `c` and `t` to toggle them (or move onto one and press `Space`); ticking the app shows the children as `(included)`. The line under them explains the highlighted option. Tick a port that an app started plus the app option, press Enter, answer `n` at `Stop them? [y/N]`: *Expected:* `• Cancelled, nothing was stopped.` With `y` the app and its port holder are both stopped.
-4. Run `pk` (or `kp`) again and press Enter without ticking anything, then once more and press `q`. *Expected:* nothing is killed either time, and the cursor is visible again afterwards.
+4. Run `pk` (or `kp`) again and press Enter without ticking anything. *Expected:* the line under the list says nothing is ticked yet. Then press `q`: `• Nothing selected, nothing was stopped.`, and the cursor is visible again.
+4b. Resize the terminal while the list is open, down to about 8 rows. *Expected:* the list redraws cleanly, without leftovers or flicker, and in a short terminal shows only the ports, the detail line and the keys.
 5. Typed fallback: run `pk | cat`. A numbered list appears; type the number next to `:4001` and press Enter. *Expected:* same `✔ Freed port 4001 …` result.
 
 ### Test G: Stale Target Is Refused (PID-reuse protection)

@@ -250,3 +250,35 @@ test('e2e: a selected port held under another selected process is freed, not rep
   assert.match(r.stdout, /Freed 2 of 2 ports/);
   await exited(child);
 });
+
+test('e2e: a process that needs a second to shut down is not force-killed', { skip: process.platform === 'win32' && 'no SIGTERM on Windows' }, async (t) => {
+  const code = `const s=require('http').createServer().listen(0,()=>console.log(s.address().port));
+    process.on('SIGTERM',()=>setTimeout(()=>process.exit(0),1000));`;
+  const child = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => child.kill('SIGKILL'));
+  const [chunk] = await once(child.stdout, 'data');
+  const r = pk(String(chunk).trim());
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /SIGTERM \(graceful\)/);
+  await exited(child);
+  assert.equal(child.exitCode, 0, 'it finished by itself');
+});
+
+test('e2e: a port taken over by another process is not reported as freed', { skip: process.platform === 'win32' && 'no SIGTERM on Windows' }, async (t) => {
+  // on SIGTERM the server hands its socket to a standby process, then exits: the port is never free
+  const standby = `process.on('message',(m,h)=>{global.s=require('net').createServer().listen(h,()=>process.send('up'))});setInterval(()=>{},1e6);`;
+  const code = `const g=require('child_process').spawn(process.execPath,['-e',${JSON.stringify(standby)}],{stdio:['ignore','ignore','ignore','ipc']});
+    const s=require('net').createServer().listen(0,()=>console.log(s.address().port+' '+g.pid));
+    g.on('message',()=>process.exit(0));process.on('SIGTERM',()=>g.send('take',s));`;
+  const child = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const [chunk] = await once(child.stdout, 'data');
+  const [port, standbyPid] = String(chunk).trim().split(' ').map(Number);
+  t.after(() => {
+    child.kill('SIGKILL');
+    try { process.kill(standbyPid, 'SIGKILL'); } catch {}
+  });
+  const r = pk(String(port));
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, new RegExp(`port ${port} is still in use by .*PID ${standbyPid}`));
+  assert.doesNotMatch(r.stdout, /Freed/);
+});
