@@ -1,6 +1,6 @@
 {
   "name": "cross-port-kill",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "A fast, zero-dependency, cross-platform CLI to find and kill processes occupying ports on Linux, macOS, and Windows (pk 3000)",
   "repository": {
     "type": "git",
